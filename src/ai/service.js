@@ -21,6 +21,9 @@ import { isHandoffRequest, reviewIntent, manifestIntent } from './handoff-intent
 import { createFileWorkspace } from './workspace.js';
 import { localIntent, runLocal } from './local.js';
 import { createToolbox } from './tools.js';
+import { libraryIntent } from './library-intent.js';
+import { authorizeLibrary } from './library.js';
+import { reviewContent } from './content-consent.js';
 import { applyPlan, reviewPlan, planStats, undoBatch } from './plans.js';
 import { createAgent } from './agent.js';
 import { chatCompletion, streamChatCompletion, testConnection } from './provider.js';
@@ -107,8 +110,11 @@ export async function createAiService(host) {
       signal.throwIfAborted();
       return [...indexed, ...(found.matches || [])];
     },
+    authorizeAnalysis: (mode, sources, signal) => askForExcerpts(sources.map(source => ({
+      path: source, scope: { compare: '版本差异', actions: '最多 6000 字符', project: '文件名和最多 260 字符' }[mode],
+    })), signal),
     chat: (messages, signal) => {
-      if (!(config.apiKey || MOCK) || !config.shareContent || !config.readContent) throw new Error('模型不可用');
+      if (!(config.apiKey || MOCK) || !config.readContent || signal.aborted) throw new Error('模型不可用');
       return makeProvider().chat({ config, messages, tools: [], signal, timeoutMs: 18000, maxTokens: 2000 });
     },
   });
@@ -119,7 +125,6 @@ export async function createAiService(host) {
   }
   const imageFile = (target) => /\.(png|jpe?g|webp|bmp|tiff?)$/i.test(target);
   const canRead = (target) => config.enabled && config.readContent && (config.ocrImages || !imageFile(target));
-  const canShare = (target) => config.shareContent && canRead(target);
 
   function syncPolicy(preserveSelection = false) {
     const allowed = access();
@@ -224,11 +229,49 @@ export async function createAiService(host) {
     try {
       const keepSelection = !primary || !config.libraryRoot;
       const next = withLibrary(config, real, primary);
+      if (next.roots.length > 12) return { ok: false, error: '最多授权 12 个文件夹，请先移除一个库' };
       config = writeAiConfig(configFile(), next);
       broadcastConfig(keepSelection);
       restartIndexScan();
       return { ok: true, config: publicAiConfig(config), roots: roots(), library: libraryRoot(), path: real };
     } catch (error) { return { ok: false, error: error.message }; }
+  }
+
+  let requestingLibrary = false;
+  async function createRequestedLibrary(intent, text) {
+    const { target, primary } = intent;
+    const previous = config;
+    const kind = primary ? '主库' : '补充库';
+    if (!target) return { ok: false, error: '请说清一个盘符或完整目录，例如「在 D 盘建立主库」或「把 E:\\项目 设为主库」。' };
+    if (withLibrary(config, target, primary).roots.length > 12) return { ok: false, error: '最多授权 12 个文件夹，请先移除一个库' };
+    if (!win?.isVisible()) return { ok: false, canceled: true };
+    requestingLibrary = true;
+    try {
+      const result = await authorizeLibrary(target, {
+        confirm: async () => {
+          const replace = primary && previous.libraryRoot && pathKey(previous.libraryRoot) !== pathKey(target);
+          const answer = await dialog.showMessageBox(win, {
+            type: 'question', title: '文件库权限', message: '允许建立或使用这个' + kind + '吗？',
+            detail: target + '\n\n文件夹不存在时会创建。仅授权此目录和子目录，按设置在本机索引。' +
+              (primary ? '今后的归档方案会以它为目标。' : '') +
+              (replace ? '\n旧主库将从授权列表中移除：' + previous.libraryRoot : '') +
+              '\n不会移动已有文件，也不会更改正文分享权限。',
+            buttons: ['取消', '授权并设为' + kind], defaultId: 0, cancelId: 0,
+          });
+          return answer.response === 1;
+        },
+        current: () => previous === config && win?.isVisible(),
+        save: picked => saveLibrary(picked, primary),
+      });
+      if (result.ok) {
+        const instance = ensureAgent();
+        instance.record({ role: 'user', text });
+        instance.record({ role: 'assistant', text: '已设置' + kind + '「' + result.path + '」。原文件留在原处。' });
+        saveCurrentSession();
+      }
+      return result;
+    } catch (error) { return { ok: false, error: error.message }; }
+    finally { requestingLibrary = false; }
   }
 
   async function confirmFolder(owner, target, primary) {
@@ -476,7 +519,7 @@ export async function createAiService(host) {
 
   function broadcastConfig(preserveSelection = false) {
     syncPolicy(preserveSelection);
-    const payload = publicAiConfig(config);
+    const payload = { ...publicAiConfig(config), libraryReady: Boolean(libraryRoot()) };
     for (const target of BrowserWindow.getAllWindows()) {
       if (!target.isDestroyed() && (target === win || isSettingsSender?.(target.webContents))) {
         target.webContents.send('cairn:ai-config', payload);
@@ -662,6 +705,20 @@ export async function createAiService(host) {
     return result;
   }
 
+  async function askForExcerpts(rows, signal) {
+    if (!win?.isVisible() || signal.aborted) return false;
+    const previous = config;
+    const lines = rows.map(row => row.path + '（' + (row.scope || row.chars + ' 字符') + '）');
+    const answer = await dialog.showMessageBox(win, {
+      type: 'question', title: '正文发送授权',
+      message: '仅本次任务允许发送这 ' + rows.length + ' 份文件的正文片段吗？',
+      detail: '接收方：' + config.model + ' · ' + config.baseUrl + '\n\n' + lines.join('\n') +
+        '\n\n同一任务的后续步骤可能重复使用这些片段。回复可能引用正文并保留在本机记录中。不会开启长期分享。',
+      buttons: ['不发送', '仅本次允许'], defaultId: 0, cancelId: 0,
+    });
+    return answer.response === 1 && previous === config && win?.isVisible() && !signal.aborted;
+  }
+
   function buildToolbox({ local = false, directory = '' } = {}) {
     const revision = policyVersion;
     const cancelled = () => revision !== policyVersion;
@@ -670,11 +727,13 @@ export async function createAiService(host) {
       const check = guardPath(access(), directory);
       return accessScope(check.ok && check.stat.isDirectory() ? [directory] : []);
     };
-    return createToolbox({
+    const tools = createToolbox({
       roots: scope, callbacks: local ? {
         ...callbacks, cancelled, searchIndex: (query, options) => searchAllowed(query, { ...options, scope: scope() }, true),
       } : {
         ...callbacks, cancelled,
+        requestLibrary: () => libraryRoot() ? { ok: false, error: '已设置主库' } : { ok: true, pending: true },
+        searchIndex: (query, options) => searchAllowed(query, options, true),
         async requestAccess(target) {
           target = path.resolve(target);
           if (cancelled() || !win?.isVisible() || isIgnoredName(path.basename(target))) return null;
@@ -706,7 +765,9 @@ export async function createAiService(host) {
           return callbacks.openPath(target, reveal);
         },
         extractContent(target, options, temporary) {
-          if (!canShare(target) || cancelled()) return { ok: false, error: '未授权向模型发送文件正文，可用本地搜索' };
+          if (cancelled()) return { ok: false, error: '任务已取消' };
+          if (!isExtractable(target)) return { ok: false, error: '暂不支持提取该格式的正文' };
+          if (!canRead(target)) return { ok: false, error: '本机读取或图片识别已关闭，可在设置 → 文件库中开启' };
           if (!temporary) return extractContent(target, options);
           if (!guardPath(temporary, target).ok) return { ok: false, error: '临时读取路径已失效' };
           // 一次读取绕过持久索引和摘录缓存。
@@ -714,6 +775,14 @@ export async function createAiService(host) {
         },
       },
     });
+    if (local) return tools;
+    // Agent data must pass this boundary before it enters a model request or history.
+    return { ...tools, async run(name, args, task) {
+      const result = await tools.run(name, args);
+      if (cancelled() || !task || task.signal.aborted) return { ok: false, error: '任务已取消' };
+      if (config.shareContent && config.readContent) return result;
+      return reviewContent(name, result, task, rows => askForExcerpts(rows, task.signal));
+    } };
   }
 
   /** 概览只统计主库或首个可用补充库的第一层。 */
@@ -864,6 +933,7 @@ export async function createAiService(host) {
       }
 
       const mode = config.classifyMode || 'hybrid';
+      let shareForPlan = config.readContent && config.shareContent;
       let rest = [...remaining];
       if (rest.length) {
         if (mode === 'format' || (!config.apiKey && !MOCK)) {
@@ -871,7 +941,7 @@ export async function createAiService(host) {
           rest = [];
         } else {
           // 真正按内容:先本地提取正文(文本 / PDF / Office / 图片 OCR),再交给模型分组。
-          if (config.readContent && config.shareContent) {
+          if (config.readContent) {
             const deadline = Date.now() + 7000;
             let ocrUsed = 0;
             for (const file of rest.slice(0, 12)) {
@@ -882,8 +952,16 @@ export async function createAiService(host) {
               if (image && ocrUsed >= 3) continue;
               if (image) ocrUsed += 1;
               const extracted = await extractContent(file.path, { maxChars: 1200, ocr: image });
-              if (extracted.text) file.contentText = extracted.text;
+              if (extracted.text) file.contentText = extracted.text.slice(0, 600);
             }
+            const excerpts = rest.filter(file => file.contentText);
+            signal.throwIfAborted();
+            if (!shareForPlan && excerpts.length) {
+              shareForPlan = await askForExcerpts(excerpts.map(file => ({
+                path: file.path, chars: file.contentText.length,
+              })), signal);
+            }
+            if (!shareForPlan) for (const file of excerpts) delete file.contentText;
           }
           signal.throwIfAborted();
           const modeled = await classifyWithModel({
@@ -892,7 +970,7 @@ export async function createAiService(host) {
             mode,
             libraryRoot: lib,
             provider: makeProvider(),
-            config,
+            config: { ...config, shareContent: shareForPlan },
           });
           if (modeled.ok) {
             assignments.push(...modeled.assignments);
@@ -923,7 +1001,7 @@ export async function createAiService(host) {
         ...built.plan, operations, stats: planStats(operations), warnings, library: lib,
         summary: `归档至 ${lib}，可编辑下方相对目录。未勾选的文件保留原位。`,
       };
-      if ((!config.readContent || !config.shareContent) && assignments.some((item) => item.source === 'model')) {
+      if (!shareForPlan && assignments.some((item) => item.source === 'model')) {
         plan.warnings.push('模型仅使用文件名、路径等信息，未发送正文');
       }
       lastClassify = { ok: true, skipped, count: operations.length };
@@ -1071,7 +1149,7 @@ export async function createAiService(host) {
   function fitPanel(area, size, origin) {
     const next = panelBounds(area, size, origin);
     const bounds = win.getBounds();
-    if (Object.keys(next).some(key => Math.abs(next[key] - bounds[key]) > 1)) win.setBounds(next, false);
+    if (Object.keys(next).some(key => Math.abs(next[key] - bounds[key]) > (key === 'height' ? 0 : 1))) win.setBounds(next, false);
   }
 
   let pendingFiles = [];
@@ -1205,7 +1283,7 @@ export async function createAiService(host) {
   /* ---------------------------------------------------------------- 发送 */
 
   function busy() {
-    return Boolean(applying || classifying || workspaceTask || localController || agent?.running || agent?.pending);
+    return Boolean(requestingLibrary || applying || classifying || workspaceTask || localController || agent?.running || agent?.pending);
   }
 
   // 只引用本机仍能验证的历史结果，既不把旧路径送模，也不把同名替换件当成原文件。
@@ -1258,6 +1336,11 @@ export async function createAiService(host) {
       return { ok: false, error: 'disabled' };
     }
     if (busy()) return { ok: false, error: '请先完成当前任务' };
+    const request = libraryIntent(message);
+    if (request) return createRequestedLibrary(request, message);
+    if (!libraryRoot() && /(?:整理|查找|搜索|查看|管理|清理).{0,6}主库|主库.{0,6}(?:整理|查找|搜索|查看|管理|清理)|(?:帮我|请|^)(?:把.*)?(?:归档|收进资料库)/.test(message)) {
+      return { ok: false, needsLibrary: true, error: '还没有主库。请选择文件夹，或发消息「在 D 盘建立主库」。' };
+    }
     if (Array.isArray(attachments) && attachments.some(p=>typeof p==='string' && /\.edl$/i.test(p))) {
       return {ok:false,error:'带 EDL 的请求请使用本机「影视取材」入口'};
     }
@@ -1605,7 +1688,7 @@ export async function createAiService(host) {
       if (config !== previous || applying) return { ok: false, error: '设置已更改，请重试' };
       if (typeof patch.provider === 'string') next.provider = patch.provider;
       if (typeof patch.model === 'string') next.model = patch.model;
-      // 通用设置 IPC 只能撤销权限。新增授权必须来自系统选择器或真实拖放。
+      // 通用设置 IPC 只能撤销路径权限。新增路径经系统选择器、拖放确认或建库确认。
       if (Array.isArray(patch.roots)) {
         next.roots = config.roots.filter(root => patch.roots.includes(root));
         next.rootsConfigured = true;

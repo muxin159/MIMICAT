@@ -2134,6 +2134,9 @@ button.wg-task-source:hover { background: rgba(255,190,110,.25); }
 
 /* 常用目录的单次扫描与持续授权分开。 */
 .common-folders { padding: 7px 2px 4px; }
+.common-primary { display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin: 10px 0; background: #ffac6210; border-radius: 10px; }
+.common-folders .common-primary p { flex: 1; margin: 0; color: #e3d7cb; font-size: 13px; }
+.common-primary button { flex: none; }
 .common-folders h2 { margin: 0; font-size: 19px; font-weight: 650; }
 .common-folders p { margin: 8px 0 0; font-size: 12px; color: #b4bccb; line-height: 1.65; }
 .common-options { display: grid; gap: 7px; margin: 16px 0; }
@@ -2847,6 +2850,33 @@ button.wg-task-source:hover { background: rgba(255,190,110,.25); }
 .ai-float.manual-height .ai-conversation,
 .ai-float.manual-height .ai-conversation-scroll { flex-grow: 1; }
 .ai-float.manual-height .ai-conversation:has(.ai-conversation-scroll) { min-height: 94px; }
+
+.ai-library-guide {
+  display: flex; align-items: center; gap: 10px; margin: 1px 12px 10px;
+  padding: 11px 12px; border: 1px solid #604838; border-radius: 11px;
+  background: #302b2b; color: #ffd6ad; -webkit-app-region: no-drag;
+}
+.ai-library-guide > svg { flex: none; color: #ffb573; }
+.ai-library-guide > div { flex: 1; min-width: 0; }
+.ai-library-guide b { font-size: 14px; font-weight: 600; }
+.ai-library-guide p { color: #d7d1ce; margin: 3px 0 0; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.ai-library-guide .ai-library-pick { padding: 7px 10px; font-size: 13px; background: #ffb575; color: #2a1b13; font-weight: 600; }
+.ai-library-guide .ai-library-pick:hover { background: #ffca96; }
+.ai-float .ai-bubble { font-size: 15px; }
+.ai-float .ai-input { font-size: 16px; min-height: 52px; }
+.ai-float .ai-tool { font-size: 14px; line-height: 1.55; row-gap: 2px; }
+.ai-float .ai-tool-label { color: #d3d9e6; }
+.ai-float .ai-tool-detail { max-width: 100%; overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+.ai-float .ai-err, .ai-float .ai-status-line, .ai-float .ai-permission p,
+.ai-float .ai-permission b, .ai-float .ai-btn, .ai-float .ai-file-name { font-size: 14px; }
+.ai-float .ai-quick .ai-chip, .ai-float .ai-quick .ai-chip.fd-launch,
+.ai-float .ai-library-scope, .ai-float .ai-model-btn, .ai-float .ai-brand-mini,
+.ai-float .ai-tool-btn, .ai-float .ai-conversation-head, .ai-float .fd-saved small { font-size: 12px; }
+.ai-float .ai-conversation-head b, .ai-float .ai-file-meta, .ai-float .ai-plan-summary,
+.ai-float .ai-plan-file, .ai-float .ai-plan-group-head, .ai-float .ai-bubble code { font-size: 12px; }
+.ai-float .fd { font-size: 14px; }
+.ai-float .fd button, .ai-float .fd small, .ai-float .fd label, .ai-float .fd-hint,
+.ai-float .fd-identity b, .ai-float .fd-label { font-size: 13px; }
 .ai-resize-bottom { position: absolute; inset: auto 18px 0 12px; height: 8px; z-index: 60; display: grid; place-items: center; cursor: ns-resize; touch-action: none; }
 .ai-resize-bottom::before { content: ''; width: 42px; height: 3px; border-radius: 3px; background: rgba(255,255,255,.24); }
 .ai-resize-bottom:hover::before, .ai-resize-bottom:active::before { background: #ffbd7f; }

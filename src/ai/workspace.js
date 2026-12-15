@@ -17,7 +17,7 @@ async function digest(file, signal) {
   return hash.digest('hex');
 }
 
-export function createFileWorkspace({ file, roots, config, read, search, chat, widgets, ensureWidget, patchWidget }) {
+export function createFileWorkspace({ file, roots, config, read, search, chat, authorizeAnalysis, widgets, ensureWidget, patchWidget }) {
   let state = { projects: [], sources: {} };
   if (fs.existsSync(file)) {
     try {
@@ -223,9 +223,18 @@ export function createFileWorkspace({ file, roots, config, read, search, chat, w
       return expected?reconcile(expected,manifest,unread):manifest;
     }
     const notices = [];
+    let permitted = cfg.shareContent ? true : undefined;
     const model = async (mode, payload) => {
-      if (!args.useAI || !chat || !cfg.shareContent || !cfg.readContent) return null;
+      if (!args.useAI || !chat || !cfg.readContent) return null;
       try {
+        if (permitted === undefined) {
+          const sources = mode === 'project' ? payload.files.map(item => item.name) : files.map(file => file.path);
+          if (mode === 'actions' && args.notification) sources.push('本次输入的通知');
+          permitted = Boolean(await authorizeAnalysis?.(mode, sources, signal));
+          if (!permitted) notices.push('未发送正文，已保留本机结果');
+        }
+        signal.throwIfAborted();
+        if (!permitted) return null;
         const result = await suggest(mode, payload, (messages) => chat(messages, signal));
         signal.throwIfAborted();
         return result;

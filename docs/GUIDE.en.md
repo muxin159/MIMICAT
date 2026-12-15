@@ -226,8 +226,8 @@ The launcher builds the React UI and starts Electron using the Windows executabl
 | --- | --- |
 | Local search, duplicate checks, collections, text comparison, rule-based filing, and task extraction | These run on your computer without a model request. Screenshot recognition uses Windows OCR and the relevant language pack. |
 | Handoff review | The 交接核对 button and the exact command `交接核对` run locally. When the input shows 仅发送指令和数量, the model receives your instruction and attachment count without attached paths, text or history. Other questions use the regular chat policy. |
-| Model conversations and online filing | Your messages, pasted text, filenames, paths, sizes, timestamps, and tool results may go to the selected provider. Sharing document excerpts is off by default. |
-| AI analysis on a result card | Enable local reading and excerpt sharing, then click 发送摘录并解读 for this action only. The model can review candidate excerpts, text differences, or source passages for tasks. |
+| Model conversations and online filing | Your messages, pasted text, filenames, paths, sizes, timestamps, and tool results may go to the selected provider. Unless you enable ongoing sharing, MIMICAT asks before sending excerpts. |
+| AI analysis on a result card | Enable local reading and connect a model. Click 发送摘录并解读 to request analysis. You can grant permission for this task alone. Declining keeps local results. For PSD files, export a PNG first to use OCR. |
 
 When the model asks to inspect a path outside your libraries, you can decline or allow a single read. The prompt explains what the provider may receive. Local content reading and image text recognition are on by default. Indexes, excerpts, conversations, and project references are stored on your computer. Grant access only to folders you need and review paths and content before sharing screenshots or logs. See [Data and permissions](PRIVACY.md) (Chinese).
 
@@ -261,7 +261,7 @@ Additional guides in Chinese cover [file workflows](skills/file-workflows.md), [
 
 ## Project status
 
-**v0.35.0-rc.1** targets Windows x64 with a Simplified Chinese interface. MIMICAT runs on a single computer without an account. Cloud sync and team collaboration are unavailable. The Linux x64 build still needs testing on Kylin hardware.
+**v0.35.0-rc.2** targets Windows x64 with a Simplified Chinese interface. MIMICAT runs on a single computer without an account. Cloud sync and team collaboration are unavailable. The Linux x64 build still needs testing on Kylin hardware.
 
 ## Contributing
 

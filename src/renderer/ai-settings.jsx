@@ -37,8 +37,20 @@ export function CommonFolders({ welcome, onDone, onLibrary }) {
     && selected.every(id => results.some(result => result.id === id && !result.error));
   return (
     <section className="common-folders" aria-labelledby="common-title">
-      <h2 id="common-title">{welcome ? '从常用文件夹开始' : '扫描常用文件夹'}</h2>
-      <p>{welcome ? '选择想了解的目录。也可以跳过，稍后在「设置 → 文件库」中扫描。'
+      <h2 id="common-title">{welcome ? '先选一个主库' : '扫描常用文件夹'}</h2>
+      {welcome && <div className="common-primary">
+        <p>主库用于归档，由你指定位置。也可以稍后告诉猫猫「在 D 盘建个主库」。</p>
+        <button type="button" className="ai-set-mini primary" disabled={!!busy} onClick={async () => {
+          setBusy('library'); setError('');
+          try {
+            const result = await api.aiPickLibrary();
+            if (result?.ok) onLibrary();
+            else if (!result?.canceled) setError(result?.error || '无法设置主库');
+          } catch (err) { setError(err.message); }
+          finally { setBusy(''); }
+        }}>选择主库</button>
+      </div>}
+      <p>{welcome ? '也可以先试扫常用文件夹。只统计你勾选的目录，不会将它们设为主库。'
         : '选择想了解的目录，查看文件数量、占用空间和常见类型。'}</p>
       <div className="common-options">
         {folders.map(({ id, label, path, managed }) => {
@@ -157,7 +169,7 @@ export function AiSettings({ tab = 'connection', onCommon }) {
   ])];
   const libraryLabel = (() => {
     const full = String(config.libraryRoot || '');
-    if (!full) return '还没选择位置';
+    if (!full) return '尚未设置。也可以对猫猫说「在 D 盘建立主库」。';
     const parts = full.split(/[\\/]/).filter(Boolean);
     const docsAt = parts.findIndex((part) => /^documents$/i.test(part));
     if (docsAt >= 0 && parts.length > docsAt + 1) return `文档 / ${parts.slice(docsAt + 1).join(' / ')}`;
@@ -567,8 +579,8 @@ export function AiSettings({ tab = 'connection', onCommon }) {
 
           <div className="ai-set-row">
             <div className="ai-set-label">
-              <b>允许向模型发送正文片段</b>
-              <small>关闭后，模型仍可收到文件名、路径和元数据。更改权限将重置当前对话。</small>
+              <b>始终允许向模型发送正文片段</b>
+              <small>关闭后，对话和解读需要正文时会单独询问。文件名、路径和属性仍可能发送。更改权限将重置当前对话。</small>
             </div>
             <button type="button" role="switch" aria-label="允许向模型发送正文片段"
               disabled={!config.readContent} aria-checked={config.readContent && config.shareContent}

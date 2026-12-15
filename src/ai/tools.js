@@ -31,6 +31,14 @@ export const TOOL_SPECS = [
   {
     type: 'function',
     function: {
+      name: 'request_library',
+      description: '主库未设置且用户需要归档或管理主库时，暂停并请求用户指定主库。不能替用户选择盘符或授权路径。',
+      parameters: { type: 'object', properties: {}, additionalProperties: false },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'folder_overview',
       description: '扫描一个文件夹(默认仅已授权的文件库)的构成:文件数、类型分布、最新/最大文件、久未使用的安装包、疑似重复。整理或清理前先调用它。',
       parameters: {
@@ -659,6 +667,7 @@ export function createToolbox({ roots = [], callbacks = {}, now = () => Date.now
     const guard = await explore(args.path);
     if (!guard.ok) return { ok: false, error: guard.error };
     if (!guard.stat?.isFile()) return { ok: false, error: '不是文件' };
+    if (/\.psd$/i.test(guard.path)) return { ok: false, error: 'PSD 暂不支持提取图层文字。可导出 PNG 后使用图片文字识别。' };
     const maxChars = Math.max(200, Math.min(Number(args.maxChars) || 3000, 12000));
     if (typeof callbacks.extractContent === 'function') {
       if (guard.stat.size > 30 * 1024 * 1024) return { ok: false, error: '文件超过 30MB,不读取' };
@@ -668,8 +677,8 @@ export function createToolbox({ roots = [], callbacks = {}, now = () => Date.now
         ok: true,
         path: guard.path,
         method: result.method || 'native',
-        chars: result.text.length,
-        content: result.text,
+        chars: Math.min(result.text.length, maxChars),
+        content: result.text.slice(0, maxChars),
       };
     }
     if (!isTextFile(guard.path)) return { ok: false, error: '这不是文本文件,不能读取' };
@@ -916,6 +925,7 @@ export function createToolbox({ roots = [], callbacks = {}, now = () => Date.now
   }
 
   const handlers = {
+    request_library: () => callbacks.requestLibrary?.() || { ok: false, error: '请在工作台选择主库' },
     folder_overview: folderOverview,
     list_directory: listDirectory,
     search_files: searchFiles,

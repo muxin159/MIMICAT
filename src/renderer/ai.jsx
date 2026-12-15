@@ -5,6 +5,7 @@ import {
 
 import { isHandoffRequest, reviewIntent, manifestIntent } from '../ai/handoff-intent.js';
 import { fileIntent, followUp } from './file-intent.js';
+import { libraryIntent } from '../ai/library-intent.js';
 import { FileCard, SkillButtons, SavedProjects, fileHint } from './file-desk.jsx';
 
 const api = window.cairn;
@@ -233,6 +234,9 @@ export function AiSurface() {
   const sendTimer = useRef(null);
   const [classifying, setClassifying] = useState(false);
   const [permission, setPermission] = useState(null);
+  const [libraryQuestion, setLibraryQuestion] = useState('');
+  const [libraryBusy, setLibraryBusy] = useState(false);
+  const [libraryReady, setLibraryReady] = useState(false);
   const shellRef = useRef(null);
   const inputRef = useRef(null);
   const threadRef = useRef(null);
@@ -252,6 +256,7 @@ export function AiSurface() {
   const applySnapshot = useCallback((snapshot) => {
     if (!snapshot || snapshot.ok === false) return;
     setConfig(snapshot.config);
+    setLibraryReady(!!snapshot.libraryReady);
     if (snapshot.directory) focusDirectory(snapshot.directory);
     if (snapshot.selection?.length) setDropped((prev) => [...new Set([...prev, ...snapshot.selection])]);
     setItems(Array.isArray(snapshot.messages) ? snapshot.messages : []);
@@ -315,6 +320,7 @@ export function AiSurface() {
       } else if (event.type === 'permission') {
         setClassifying(false);
         setPermission(event);
+        if (event.kind === 'library') setLibraryQuestion('主库');
       } else if (event.type === 'pulse') {
         setPulse(event.pulse || null);
       } else if (event.type === 'error') {
@@ -349,7 +355,12 @@ export function AiSurface() {
         resizeRef.current();
       }
     });
-    const offConfig = api.onAiConfig((next) => { if (next) setConfig(next); });
+    const offConfig = api.onAiConfig((next) => {
+      if (!next) return;
+      setConfig(next);
+      setLibraryReady(!!next.libraryReady);
+      if (next.libraryReady) setLibraryQuestion('');
+    });
     return () => { alive = false; off(); offConfig(); };
   }, [applySnapshot, focusDirectory]);
 
@@ -363,7 +374,7 @@ export function AiSurface() {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         el.style.setProperty('--available-height', `${window.screen.availHeight - 40}px`);
-        api.aiResize?.(undefined, Math.ceil(el.getBoundingClientRect().height));
+        api.aiResize?.(undefined, Math.round(el.getBoundingClientRect().height));
       });
     };
     const observer = new ResizeObserver(push);
@@ -415,7 +426,7 @@ export function AiSurface() {
 
   const ready = Boolean(config?.enabled);
   const offline = !config?.hasKey && !mock;
-  const busy = !!working || running || applying || classifying || undoing || Boolean(plan);
+  const busy = libraryBusy || !!working || running || applying || classifying || undoing || Boolean(plan);
   useEffect(() => {
     return () => {
       if (sendTimer.current) clearTimeout(sendTimer.current);
@@ -489,6 +500,33 @@ export function AiSurface() {
       });
       return;
     }
+    const command = (libraryQuestion || permission) && /^[a-z]\s*(?:盘|[:：](?:[\\/].*)?)$/i.test(typed)
+      ? '建立' + (libraryQuestion || '主库') + ' ' + typed : typed;
+    const library = libraryIntent(command);
+    if (library) {
+      setMode(''); setError(null); setConversationHidden(false);
+      if (library.ask) {
+        setLibraryQuestion(library.primary ? '主库' : '补充库');
+        setInput('');
+        inputRef.current?.focus();
+        return;
+      }
+      const paths = permission && library.primary ? pendingClassify.current : [];
+      setLibraryBusy(true);
+      try {
+        const result = await api.aiSend(command, [], '');
+        if (result?.ok) {
+          setInput(''); setLibraryQuestion(''); setPermission(null);
+          pendingClassify.current = [];
+          if (paths.length) await startClassify(paths);
+        } else if (!result?.canceled) setError({ message: result?.error || '无法设置文件库' });
+      } catch (err) { setError({ message: String(err?.message || err) }); }
+      finally { setLibraryBusy(false); }
+      return;
+    }
+    if (!mode && !libraryReady && dropped.length && /^(?:请|帮我|请帮我)?(?:预览)?归档(?:这些文件|到主库)?[。！!]*$/.test(typed)) {
+      setInput(''); return startClassify(dropped);
+    }
     if (!mode && !dropped.length && /^(影视取材示例|film demo)$/i.test(typed)) {
       return launch({tab:'shots',text:'00:42、01:16',reviewOptions:{demo:true}},[]);
     }
@@ -544,6 +582,11 @@ export function AiSurface() {
     try {
       const localQuery = /^(本地搜索|本地查重)/.test(base) || offline;
       const result = await api.aiSend(base, files, localQuery && !files.length ? directory : '');
+      if (result?.needsLibrary) {
+        setDropped(files); setLibraryQuestion('主库');
+        setPermission({ kind: 'library', message: result.error });
+        return;
+      }
       if (!result?.ok) { setDropped(files); setInput(typed); }
       if (!result?.ok && result?.error && !['no_key', 'disabled'].includes(result.error)) {
         setError({ message: result.error });
@@ -552,7 +595,7 @@ export function AiSurface() {
       setDropped(files); setInput(typed);
       setError({ message: String(err?.message || err) });
     }
-  }, [busy, config, dropped, input, ready, offline, mode, activeCard, directory]);
+  }, [busy, config, dropped, input, ready, offline, mode, activeCard, directory, libraryQuestion, libraryReady, permission]);
 
   const flashSend = () => {
     setSendBubble('咻~');
@@ -779,6 +822,14 @@ export function AiSurface() {
     }
   };
 
+  const changeExtraLibrary = async () => {
+    try {
+      const result = await api.aiPickRoot();
+      if (result?.ok) { setLibraryQuestion(''); setError(null); }
+      else if (!result?.canceled) setError({message: result?.error || '无法添加补充库'});
+    } catch (error) { setError({ message: error.message }); }
+  };
+
   const changeScope = async (event) => {
     const value = event.target.value;
     if (value !== 'pick') { setDirectory(value); return; }
@@ -830,10 +881,6 @@ export function AiSurface() {
         <span className="ai-brand-mini">
           <img className="ai-footer-cat" src="brand-mark.png" alt="" /> MIMICAT · 文件工作台
         </span>
-        {ready && !config.libraryRoot && !permission && (
-          <button type="button" className="ai-library-pick" disabled={busy} onClick={pickLibrary}
-            title="授权搜索该文件夹及子目录，作为默认归档位置">选择主库</button>
-        )}
         {ready && !mode && !dropped.length && !!config.roots.length &&
           (offline || /^(本地搜索|本地查重)/.test(input)) && (
           <select className="ai-library-scope" aria-label="本地搜索和查重范围" title={directory || '已授权的库和单独拖入的文件'}
@@ -886,6 +933,20 @@ export function AiSurface() {
           </div>
         </aside>
         <div className="ai-main">
+      {ready && (!libraryReady || libraryQuestion) && !permission && (
+        <div className="ai-library-guide">
+          <FolderSimple size={22} weight="duotone"/>
+          <div>
+            <b>{libraryQuestion ? '想把' + libraryQuestion + '放在哪里？' : config.libraryRoot ? '主库暂不可用' : '还没有设置主库'}</b>
+            <p>{libraryQuestion ? '回复盘符或文件夹路径，例如 D 盘 或 E:\\项目。确认后才会创建或授权。'
+              : '由你决定文件归档到哪里。试试说「在 D 盘建个主库」，确认后才会创建。'}</p>
+          </div>
+          {libraryQuestion && <button type="button" className="ai-btn ghost" disabled={busy} onClick={() => setLibraryQuestion('')}>取消</button>}
+          <button type="button" className="ai-library-pick" disabled={busy} onClick={libraryQuestion === '补充库' ? changeExtraLibrary : pickLibrary}>
+            {libraryQuestion === '补充库' ? '选择补充库' : '选择主库'}
+          </button>
+        </div>
+      )}
       {ready ? (
         <div className="ai-quick ai-quick-top">
           <SkillButtons selected={dropped.length} hasEDL={dropped.some(p=>/\.edl$/i.test(p))} launch={chooseSkill} mode={mode} disabled={busy} />
@@ -910,8 +971,8 @@ export function AiSurface() {
       ) : null}
 
       {!mode && dropped.length > 0 && !offline && input.trim() && <div className="fd-saved">
-        <small>{dropped.some(p=>/\.edl$/i.test(p)) ? '影视取材 · 本机查询，例如 00:42、01:16' : manifestIntent(input) ? '交接清单 · 本机处理，保存前可预览' : reviewIntent(input).local ? '仅本机处理，不请求模型' : isHandoffRequest(input) ? '交接核对 · 仅发送指令和数量给模型，文件在本机核对'
-          : fileIntent(input,true) ? '本机处理' : '普通问答 · 会发送指令和附件路径，正文遵循分享设置'}</small>
+        <small>{libraryIntent(input) ? '本机建库 · 不发送附件' : dropped.some(p=>/\.edl$/i.test(p)) ? '影视取材 · 本机查询，例如 00:42、01:16' : manifestIntent(input) ? '交接清单 · 本机处理，保存前可预览' : reviewIntent(input).local ? '仅本机处理，不请求模型' : isHandoffRequest(input) ? '交接核对 · 仅发送指令和数量给模型，文件在本机核对'
+          : fileIntent(input,true) ? '本机处理' : config.shareContent ? '模型可收到指令、附件路径和正文片段' : '会发送指令和附件路径，需要正文时会先询问'}</small>
       </div>}
       {mode === 'projects' && <SavedProjects disabled={busy} open={projectId => launch({tab:'projects',projectId})}/>}
       <div className="ai-bar">
@@ -923,6 +984,7 @@ export function AiSurface() {
             value={input}
             placeholder={!config.enabled ? '文件工作台还没启用'
               : plan ? '先确认方案,或者点「先不动」'
+                  : libraryQuestion || permission ? '回复盘符（如 D 盘）或输入「把 E:\\项目 设为主库」'
                   : mode ? fileHint(mode)
                   : dropped.some(p=>/\.edl$/i.test(p)) ? '影视取材 · 输入成片时间，如 00:42、01:16'
                   : offline && dropped.length ? '试试「交接核对」，或按回车预览归档'
@@ -980,7 +1042,7 @@ export function AiSurface() {
           <b>设置归档位置</b>
           <p>{permission.message || '请选择主库。允许搜索该目录及子目录，确认归档方案后才会移动文件。'}</p>
           <div className="ai-permission-actions">
-            <button type="button" className="ai-btn ghost" onClick={() => { pendingClassify.current = []; setPermission(null); }}>取消</button>
+            <button type="button" className="ai-btn ghost" onClick={() => { pendingClassify.current = []; setPermission(null); setLibraryQuestion(''); }}>取消</button>
             <button type="button" className="ai-btn primary" onClick={pickLibrary}>选择主库</button>
           </div>
         </div>
@@ -1021,7 +1083,7 @@ export function AiSurface() {
                       if (item.role === 'workspace') return <FileCard key={item.id} request={item}
                         active={activeCard === item.id} activate={() => setActiveCard(prev => prev === item.id ? null : item.id)}
                         close={() => closeCard(item.id)} follow={follow} busy={busy} setWorking={setWorking}
-                        context={resultContext} model={!!(config.hasKey && config.shareContent && config.readContent)} attachments={dropped} />;
+                        context={resultContext} model={!!(config.hasKey && config.readContent)} attachments={dropped} />;
                       if (item.role === 'user') {
                         const droppedCount = (item.text.match(/^\- /gm) || []).length;
                         const label = item.text.split('\n\n我拖进来这些文件:')[0];

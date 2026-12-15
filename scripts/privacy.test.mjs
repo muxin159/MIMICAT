@@ -10,7 +10,88 @@ import { accessScope, guardPath, collectFiles, fileIdentity, previewFolder } fro
 import { withLibrary, shouldOfferFolders } from '../src/ai/config.js';
 import { createFileIndex } from '../src/ai/index.js';
 import { createToolbox } from '../src/ai/tools.js';
+import { libraryIntent } from '../src/ai/library-intent.js';
+import { authorizeLibrary, validateLibraryTarget } from '../src/ai/library.js';
+import { reviewContent } from '../src/ai/content-consent.js';
+import { createAgent } from '../src/ai/agent.js';
 import { applyPlan, undoBatch, validatePlan } from '../src/ai/plans.js';
+
+test('对话建库只采用用户明确给出的盘符或文件夹', () => {
+  for (const text of ['在D盘建个主库', '帮我在 d 盘建立一个库', '在 D 盘创建文件库']) {
+    assert.deepEqual(libraryIntent(text), { primary: true, target: 'D:\\MIMICAT 资料库' });
+  }
+  assert.deepEqual(libraryIntent('把 E:\\客户资料\\文件 A 设为补充库'), { primary: false, target: 'E:\\客户资料\\文件 A' });
+  assert.equal(libraryIntent('建立主库 F:\\新文件').target, 'F:\\新文件');
+  assert.equal(libraryIntent('在 D 盘建立一个叫视频的库').target, 'D:\\视频');
+  assert.equal(libraryIntent('请在 E:\\资料 下创建主库').target, 'E:\\资料');
+  assert.equal(libraryIntent('在主库里新建一个项目文件夹'), null);
+  assert.equal(libraryIntent('创建主库').ask, true);
+  assert.equal(libraryIntent('在D盘或E盘建库').ask, true);
+  for (const text of ['别建库', '不要在C盘建立主库', '如何创建主库', '整理主库', '查找下载文件']) assert.equal(libraryIntent(text), null);
+  for (const target of ['E:\\','E:\\..\\测试','E:\\用户\\.密钥','E:\\NUL','E:\\文件夹.','E:\\Windows\\目录','E:\\文件:流','库名','\\\\远程\\目录']) {
+    assert.throws(() => validateLibraryTarget(target));
+  }
+});
+
+test('建库确认前无读写，拒绝或配置变化不会创建目录，授权后不会移动已有文件', { skip: process.platform !== 'win32' }, async t => {
+  const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'mc-main-')));
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  const target = path.join(base, '项目', '未创建');
+  let calls = 0;
+  const options = { current: () => true, save: value => { calls++; return value; },
+    confirm: async () => { assert.equal(fs.existsSync(target),false); return false; } };
+  assert.equal((await authorizeLibrary(target, options)).canceled,true);
+  assert.equal(fs.existsSync(path.dirname(target)),false);
+  options.confirm = async () => true;
+  await assert.rejects(authorizeLibrary(target, {...options,current:()=>false}),/重新确认/);
+  assert.equal(calls,0);
+  assert.equal(await authorizeLibrary(target, options),target);
+  fs.writeFileSync(path.join(target,'原件.txt'),'原件');
+  await authorizeLibrary(target, options);
+  assert.equal(fs.readFileSync(path.join(target,'原件.txt'),'utf8'),'原件');
+  const alias = path.join(base,'链接');
+  fs.symlinkSync(target,alias,'junction');
+  await assert.rejects(authorizeLibrary(path.join(alias,'绕过'),options), /链接/);
+  assert.equal(fs.existsSync(path.join(target,'绕过')),false);
+});
+
+test('拒绝后移除预览和正文匹配，同一任务不重复打扰', async () => {
+  const task = { signal: new AbortController().signal };
+  let prompts = 0;
+  const deny = async rows => { prompts++; assert.equal(rows.length,2); return false; };
+  const details = await reviewContent('file_info',{ok:true,entries:[{path:'a',preview:'摘录'},{path:'b',preview:'原文'}]},task,deny);
+  assert.deepEqual(details.entries,[{path:'a'},{path:'b'}]);
+  for (const name of ['search_index','search_files']) {
+    const result = await reviewContent(name,{ok:true,total:2,matches:[{path:'a',snippet:'内容'},{path:'b'}]},task,deny);
+    assert.deepEqual(result.matches,[{path:'b'}]);
+    assert.equal(result.total,1);
+  }
+  const read = await reviewContent('read_text_file',{ok:true,path:'a',content:'摘录'},task,deny);
+  assert.equal(read.ok,false);
+  assert.equal(prompts,1);
+});
+
+test('仅本次授权允许 Agent 自动继续，后续消息不重发正文或引用内容', async () => {
+  let step = 0;
+  const secret = '虚构的摘录用于单测';
+  const seen = [];
+  const agent = createAgent({
+    provider: { async chat({messages}) {
+      seen.push(JSON.stringify(messages));
+      if (step++ === 0) return {message:{role:'assistant',content:'',tool_calls:[
+        {id:'r1', type:'function',function:{name:'read_text_file',arguments:'{}'}}]}};
+      return {message:{role:'assistant',content:step === 2 ? secret : '新问题'}};
+    } },
+    toolbox: { specs: [], run(name,args,task) {
+      return reviewContent(name,{ok:true,path:'示例.txt',content:secret},task,async()=>true);
+    } },
+  });
+  assert.equal((await agent.run('总结这份材料')).status,'done');
+  assert.ok(seen[1].includes(secret));
+  assert.equal(JSON.stringify(agent.history).includes(secret),false);
+  await agent.run('接下来呢');
+  assert.equal(seen[2].includes(secret),false);
+});
 
 function fixture() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mc-privacy-'));

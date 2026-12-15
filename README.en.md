@@ -103,11 +103,11 @@ To verify that the recipient has the same file contents, generate a [SHA-256 man
 
 - **You choose the scope.** MIMICAT does not scan Desktop, Downloads or Documents by default. Dropping a file grants access to that file alone until you revoke it in settings. Choose a main library and optional additional folders for ongoing use. The agent asks before exploring outside that scope.
 - **Local storage and model requests.** Indexes, project references and sessions stay on your machine. When **仅发送指令和数量** appears, the dedicated review request includes only your instruction and the file count as user data. Anything you type into the instruction goes with it.
-- **General chat and online filing** may send filenames, paths or tool results to the selected model provider. Sharing text excerpts is off by default. [Data and permissions](docs/GUIDE.en.md#ai-and-privacy)
+- **General chat and online filing** may send filenames, paths or tool results to the selected model provider. By default, MIMICAT asks before sending excerpts. You can decline or allow them for the current task. [Data and permissions](docs/GUIDE.en.md#ai-and-privacy)
 
 ## Run from source
 
-**v0.35.0-rc.1** · Windows x64 · Simplified Chinese UI · Node.js 24 · pnpm 11
+**v0.35.0-rc.2** · Windows x64 · Simplified Chinese UI · Node.js 24 · pnpm 11
 
 From the directory containing `package.json`, run the following commands.
 
@@ -117,6 +117,8 @@ pnpm start
 ```
 
 Click the cat to open the workspace beside it. Skip the optional folder scan and drop in the samples.
+
+**Choose a main library** with 选择主库 or type “在 D 盘建个主库”. After you confirm, MIMICAT creates or uses D:\MIMICAT 资料库. Access covers that folder and its subfolders. This command runs locally without an API key.
 
 ### Set up an API key
 

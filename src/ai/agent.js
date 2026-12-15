@@ -74,6 +74,7 @@ function fillMissingToolResults(messages) {
 
 export function createAgent({ provider, toolbox, getRoots, getConfig, getLibrary, config = {}, onEvent = () => {}, now = () => new Date() }) {
   const messages = [];
+  let activeTask = null;
   const transcript = [];
   let running = false;
   let controller = null;
@@ -118,7 +119,8 @@ export function createAgent({ provider, toolbox, getRoots, getConfig, getLibrary
       return `索引「${String(args?.query || '')}」· ${count} 个结果`;
     }
     if (name === 'list_directory') return `列了 ${String(args?.path || '').split(/[\\/]/).pop() || '文件夹'}`;
-    if (name === 'read_text_file') return `读了 ${String(args?.path || '').split(/[\\/]/).pop() || '文件'}`;
+    if (name === 'read_text_file') return (result?.ok ? '读了 ' : '未读取 ') + (String(args?.path || '').split(/[\\/]/).pop() || '文件');
+    if (name === 'request_library') return '等待选择主库';
     if (name === 'file_info') return `看了 ${Array.isArray(result?.entries) ? result.entries.length : 0} 个文件`;
     if (name === 'read_clipboard') return '读了剪贴板';
     if (name === 'find_duplicates') return `查了重复文件 · ${Array.isArray(result?.groups) ? result.groups.length : 0} 组`;
@@ -140,9 +142,12 @@ export function createAgent({ provider, toolbox, getRoots, getConfig, getLibrary
     if (running) return { status: 'busy' };
 
     pending = null;
+    const historyStart = messages.length;
     messages.push({ role: 'user', content: text.slice(0, 4000) });
     addItem({ role: 'user', text: text.slice(0, 4000) });
     controller = new AbortController();
+    const task = { signal: controller.signal, historyStart };
+    activeTask = task;
     setRunning(true);
     emit({ type: 'status', text: '想一想…' });
 
@@ -280,7 +285,7 @@ export function createAgent({ provider, toolbox, getRoots, getConfig, getLibrary
             result = summarizeReview(report);
             emit({type:'handoff',report});
           } else {
-            result = await toolbox.run(name, args);
+            result = await toolbox.run(name, args, task);
           }
           if (controller.signal.aborted) throw new Error('已取消');
           messages.push({ role: 'tool', tool_call_id: call.id, content: clip(result) });
@@ -305,6 +310,13 @@ export function createAgent({ provider, toolbox, getRoots, getConfig, getLibrary
             ...(files.length ? { files } : {}),
           });
 
+          if (name === 'request_library' && result?.ok) {
+            fillMissingToolResults(messages);
+            emit({ type: 'permission', kind: 'library', message: '需要先设置主库。可以选择文件夹，或直接发消息「在 D 盘建一个主库」。' });
+            emit({ type: 'status', text: '' });
+            setRunning(false);
+            return { status: 'library' };
+          }
           if (name === 'review_handoff' && result?.ok) {
             fillMissingToolResults(messages);
             emit({type:'status',text:''});
@@ -312,7 +324,7 @@ export function createAgent({ provider, toolbox, getRoots, getConfig, getLibrary
             return {status:'done'};
           }
           if (name === 'propose_plan' && result?.ok && result.plan) {
-            pending = { plan: result.plan, toolCallId: call.id };
+            pending = { plan: result.plan, toolCallId: task.private ? null : call.id };
             // 同一轮里排在方案后面的调用不再执行,补一条 tool 结果保持历史合法。
             for (const rest of message.tool_calls.slice(message.tool_calls.indexOf(call) + 1)) {
               messages.push({
@@ -343,6 +355,9 @@ export function createAgent({ provider, toolbox, getRoots, getConfig, getLibrary
       setRunning(false);
       return { status: aborted ? 'aborted' : 'error', error: message };
     } finally {
+      // Do not replay a one-task excerpt or the model's paraphrase on a later turn.
+      if (task.private) messages.splice(historyStart);
+      activeTask = null;
       controller = null;
     }
   }
@@ -418,6 +433,6 @@ export function createAgent({ provider, toolbox, getRoots, getConfig, getLibrary
     get running() { return running; },
     get pending() { return pending; },
     get transcript() { return transcript; },
-    get history() { return messages; },
+    get history() { return activeTask?.private ? messages.slice(0, activeTask.historyStart) : messages; },
   };
 }

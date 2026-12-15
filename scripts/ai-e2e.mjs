@@ -115,7 +115,8 @@ async function main() {
     const ready = "document.querySelectorAll('.common-options input').length === 3";
     await first.waitFor(ready, '首次启动引导');
     assert.equal(await first.evaluate("document.querySelectorAll('.common-options input:checked').length"),0);
-    assert.equal(await first.evaluate("document.querySelector('.common-folders .primary').disabled"),true);
+    assert.equal(await first.evaluate("document.querySelector('.common-primary button').textContent"),'选择主库');
+    assert.equal(await first.evaluate("document.querySelector('.common-folders footer .primary').disabled"),true);
     assert.equal(await first.evaluate("window.cairn.aiIndex().then(index => index.size)"),0);
     await first.waitFor("window.cairn.load().then(s => s.settings.commonFoldersShown === true)",'记录已提示');
     await sleep(350);
@@ -138,7 +139,7 @@ async function main() {
     assert.equal(await settings.evaluate("window.cairn.commonFolders('preview', ['unexpected']).then(r => r.ok)"),false);
     assert.equal(await cat.evaluate("window.cairn.commonFolders('preview', ['desktop']).then(r => r.ok)"),false);
     await settings.evaluate("document.querySelector('.common-options input').click()");
-    await settings.evaluate("document.querySelector('.common-folders .primary').click()");
+    await settings.evaluate("document.querySelector('.common-folders footer .primary').click()");
     await settings.waitFor("!!document.querySelector('.common-options strong')",'单次扫描');
     assert.equal(await settings.evaluate("document.querySelectorAll('.common-options strong').length"),1);
     assert.match(await settings.evaluate("document.querySelector('.common-options strong').textContent"),/3 个文件/);
@@ -230,6 +231,8 @@ async function main() {
     await ai.waitFor("!document.querySelector('.ai-drop-chip') && " + fits, '面板贴合内容');
     await sleep(300);
     const compact = await ai.evaluate('innerHeight');
+    check('未设主库时给出对话建库提示和选择入口', await ai.evaluate(
+      "document.querySelector('.ai-library-guide')?.innerText.includes('还没有设置主库') && !!document.querySelector('.ai-library-pick')"));
     await checkPlacement('首次显示与内容收缩后工作台紧邻悬浮猫');
     check('面板四边无外部黑色阴影', await ai.evaluate(`(() => {
       const el = document.querySelector('.ai-float');
@@ -275,6 +278,7 @@ async function main() {
     await ai.evaluate("document.querySelector('.ai-send').click()");
     await ai.waitFor("document.querySelector('.ai-file-name')?.textContent.includes('测试报价.pdf')", '本地找回');
     check('免 Key 搜索文件名、类型和时间', true);
+    check('工具结果文字至少 14px', await ai.evaluate("parseFloat(getComputedStyle(document.querySelector('.ai-tool')).fontSize)>=14"));
     await ai.waitFor("document.querySelector('.ai-file input')?.disabled===false",'搜索结束后允许勾选');
     await ai.waitFor(`innerHeight > ${compact + 30} && ${fits}`, '显示搜索结果自动增高');
     const withResult = await ai.evaluate('innerHeight');
