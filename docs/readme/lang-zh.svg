@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="99" height="32" viewBox="0 0 99 32">
+  <title>English</title>
+  <rect width="99" height="32" fill="#334159" rx="7"/>
+  <path transform="translate(10,7) scale(.75)" d="M2 6h12M8 3v3M5 9l6 7M12 6Q11 14 3 18M13 21l4-11 5 11M15 17h5" fill="none" stroke="white" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  <text x="60.5" y="21" text-anchor="middle" fill="white" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="14" font-weight="600">English</text>
+</svg>

@@ -1,0 +1,46 @@
+diff --git a/dist/Desktop.d.ts b/dist/Desktop.d.ts
+index 4bb04f5c021094f8d16f61bdfe34f8dd6b402f2c..fca0785f23f5b92a95cfbe28e932f5ea15969372 100644
+--- a/dist/Desktop.d.ts
++++ b/dist/Desktop.d.ts
+@@ -12,6 +12,7 @@
+  * 包自己**不判档**——档只由宿主 `:root[data-shell]` 翻，两处各判一次就会长成"底换了字没换"。
+  */
+ import React from 'react';
++import type { ContextMenuProps } from '@liuman/react-contextmenu';
+ import type { DesktopItem, DesktopMenuContext, DesktopMenuItem, DesktopOpenMode, DesktopPosition, DesktopSortKey } from './types';
+ export interface DesktopProps {
+     items: DesktopItem[];
+@@ -95,6 +96,8 @@ export interface DesktopProps {
+      * 默认项的 key 见 `DESKTOP_MENU_KEYS`，按 key 取用即可。
+      */
+     buildMenu?: (ctx: DesktopMenuContext, defaults: DesktopMenuItem[]) => DesktopMenuItem[];
++    /** Renders the menu in the host surface while retaining Desktop's menu actions. */
++    ContextMenuComponent?: React.ComponentType<ContextMenuProps>;
+     /** 业务菜单项被点击 */
+     onMenuAction?: (key: string, ctx: DesktopMenuContext) => void;
+     /** 空白处「新建…」——不传则不显示对应菜单项 */
+diff --git a/dist/react-desktop.js b/dist/react-desktop.js
+index 48d5b247a172f00addb331e348efc8be93d5d878..34ef63ac6d46a32b86425086b8b984af0fd8db29 100644
+--- a/dist/react-desktop.js
++++ b/dist/react-desktop.js
+@@ -891,6 +891,7 @@ const Desktop = ({
+   onSelectionChange,
+   renameRequestRef,
+   buildMenu,
++  ContextMenuComponent = ContextMenu,
+   onMenuAction,
+   onCreateFolder,
+   onCreateFile,
+@@ -1839,10 +1840,10 @@ const Desktop = ({
+       document.body
+     ),
+     /* @__PURE__ */ jsx(
+-      ContextMenu,
++      ContextMenuComponent,
+       {
+         open: Boolean(menu),
+-        point: { x: menu?.x ?? 0, y: menu?.y ?? 0 },
++        point: menu ?? { x: 0, y: 0 },
+         items: toMenuItems(menuItems),
+         onAction: handleMenuClick,
+         onClose: () => setMenu(null)

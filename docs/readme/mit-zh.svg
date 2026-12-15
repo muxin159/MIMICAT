@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="105" height="32" viewBox="0 0 105 32">
+  <title>MIT 许可</title>
+  <rect width="105" height="32" fill="#106556" rx="7"/>
+  <path transform="translate(10,7) scale(.75)" d="M6 3h9l4 4v14H6z M9 13l2 2 5-5" fill="none" stroke="white" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  <text x="63.5" y="21" text-anchor="middle" fill="white" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="14" font-weight="600">MIT 许可</text>
+</svg>

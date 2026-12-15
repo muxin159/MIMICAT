@@ -1,0 +1,37 @@
+{
+  "name": "mimicat",
+  "productName": "MIMICAT",
+  "version": "0.35.0-rc.1",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "description": "MIMICAT 是一款面向 Windows 的本地优先 AI 文件管理器，支持按内容搜索、跨目录项目集合、版本对比和归档预览。",
+  "main": "src/main2.js",
+  "scripts": {
+    "check:public": "node scripts/public-source.mjs",
+    "package:source": "node scripts/public-source.mjs --archive",
+    "build": "node build.mjs",
+    "start": "node build.mjs && node scripts/dev.mjs",
+    "shot": "node build.mjs && node scripts/shot.mjs",
+    "test": "node --test scripts/netease-timeline.test.mjs scripts/popup-layout.test.mjs scripts/file-order.test.mjs scripts/native-shell.test.mjs scripts/desktop-icons.test.mjs scripts/resize-geometry.test.mjs scripts/ai-core.test.mjs scripts/ai-classify.test.mjs scripts/ai-extract.test.mjs scripts/ai-providers.test.mjs scripts/ai-workspace.test.mjs scripts/privacy.test.mjs",
+    "e2e": "node build.mjs && node scripts/e2e.mjs",
+    "ai:e2e": "node build.mjs && node scripts/ai-e2e.mjs && node scripts/ai-e2e.mjs --offline && node scripts/ai-e2e.mjs --welcome",
+    "eval": "node scripts/ai-eval.mjs",
+    "eval:fixture": "node scripts/eval-fixture.mjs",
+    "package": "node build.mjs && node scripts/package.mjs win32 x64",
+    "package:linux": "node build.mjs && node scripts/package.mjs linux x64"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "electron": "45.5.0",
+    "esbuild": "0.28.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "dependencies": {
+    "@liuman/react-contextmenu": "^0.1.0",
+    "@liuman/react-desktop": "^0.12.0",
+    "@phosphor-icons/react": "^2.1.10",
+    "styled-components": "^6.7.0"
+  }
+}

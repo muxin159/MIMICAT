@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="130" height="32" viewBox="0 0 130 32">
+  <title>How it works</title>
+  <rect width="130" height="32" fill="#614197" rx="7"/>
+  <path transform="translate(10,7) scale(.75)" d="M12 3l2.7 6.3L21 12l-6.3 2.7L12 21l-2.7-6.3L3 12l6.3-2.7z" fill="none" stroke="white" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  <text x="76" y="21" text-anchor="middle" fill="white" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="14" font-weight="600">How it works</text>
+</svg>

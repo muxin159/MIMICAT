@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="124" height="32" viewBox="0 0 124 32">
+  <title>Try the demo</title>
+  <rect width="124" height="32" fill="#ac451d" rx="7"/>
+  <path transform="translate(10,7) scale(.75)" d="M7 4l13 8-13 8z" fill="none" stroke="white" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  <text x="73" y="21" text-anchor="middle" fill="white" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="14" font-weight="600">Try the demo</text>
+</svg>

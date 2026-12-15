@@ -1,0 +1,40 @@
+.popup-window {
+  color: #f0f1f5;
+  font-size: 13px;
+  user-select: none;
+}
+
+.popup-panel {
+  position: absolute;
+  padding: var(--menu-padding);
+  border: 1px solid #454853;
+  border-radius: 9px;
+  background: #24262e;
+  overflow: auto;
+  scrollbar-width: thin;
+  outline: none;
+}
+
+.popup-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: var(--menu-row);
+  gap: 5px;
+  padding: 0 3px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.popup-row:is(:hover, :focus-visible, .active) { background: #3a3d49; outline: none; }
+.popup-row:disabled { opacity: .4; cursor: default; background: transparent; }
+.popup-row.danger { color: #ffaaaa; }
+.popup-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.popup-edge { width: 12px; text-align: center; color: #bcc1cd; }
+.popup-separator { height: var(--menu-separator); }
+.popup-separator::before { content: ''; display: block; border-top: 1px solid #424551; transform: translateY(4px); }

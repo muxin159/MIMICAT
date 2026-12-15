@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="152" height="32" viewBox="0 0 152 32">
+  <title>Run from source</title>
+  <rect width="152" height="32" fill="#284c91" rx="7"/>
+  <path transform="translate(10,7) scale(.75)" d="M4 5l7 7-7 7M13 19h7" fill="none" stroke="white" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+  <text x="87" y="21" text-anchor="middle" fill="white" font-family="Segoe UI, Microsoft YaHei, sans-serif" font-size="14" font-weight="600">Run from source</text>
+</svg>
